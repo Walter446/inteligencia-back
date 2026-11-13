@@ -1,0 +1,148 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+model User {
+  id            Int       @id @default(autoincrement())
+  email         String    @unique
+  name          String
+  password_hash String
+  role          Role      @default(USER)
+  created_at    DateTime  @default(now())
+  last_login_at DateTime?
+
+  clientes   Dim_Cliente[]
+  productos  Dim_Producto[]
+  ventas     Fact_Ventas[]
+  rechazos   Staging_Rechazos[]
+  uploadJobs Upload_Job[]
+  usageLogs  Usage_Log[]
+}
+
+model Upload_Job {
+  id              Int       @id @default(autoincrement())
+  user_id         Int
+  file_name       String
+  file_size_bytes Int
+  total_rows      Int
+  inserted_rows   Int       @default(0)
+  rejected_rows   Int       @default(0)
+  status          String    @default("processing")
+  error_message   String?
+  created_at      DateTime  @default(now())
+  completed_at    DateTime?
+
+  user   User          @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  ventas Fact_Ventas[]
+
+  @@index([user_id])
+  @@index([created_at])
+}
+
+model Usage_Log {
+  id         Int      @id @default(autoincrement())
+  user_id    Int?
+  event_type String
+  path       String?
+  metadata   Json?
+  created_at DateTime @default(now())
+
+  user User? @relation(fields: [user_id], references: [id], onDelete: SetNull)
+
+  @@index([user_id])
+  @@index([event_type])
+  @@index([created_at])
+}
+
+model Dim_Tiempo {
+  id        Int           @id @default(autoincrement())
+  fecha     DateTime      @unique
+  anio      Int
+  mes       Int
+  trimestre Int
+  ventas    Fact_Ventas[]
+}
+
+model Dim_Cliente {
+  id        Int           @id @default(autoincrement())
+  user_id   Int
+  nombre    String
+  categoria String
+  zona      String
+  user      User          @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  ventas    Fact_Ventas[]
+
+  @@index([user_id])
+}
+
+model Dim_Producto {
+  id          Int           @id @default(autoincrement())
+  user_id     Int
+  nombre      String
+  categoria   String
+  precio_base Float
+  user        User          @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  ventas      Fact_Ventas[]
+
+  @@index([user_id])
+}
+
+model Dim_Contexto {
+  id_contexto          Int           @id @default(autoincrement())
+  temperatura_promedio Float
+  clima                String
+  evento_anomalo       String?
+  ventas               Fact_Ventas[]
+}
+
+model Staging_Rechazos {
+  id               Int      @id @default(autoincrement())
+  user_id          Int?
+  upload_job_id    Int?
+  datos_originales Json
+  motivo_error     String
+  fecha_intento    DateTime @default(now())
+
+  user User? @relation(fields: [user_id], references: [id], onDelete: SetNull)
+
+  @@index([user_id])
+}
+
+model Fact_Ventas {
+  id                     Int      @id @default(autoincrement())
+  user_id                Int
+  upload_job_id          Int?
+  tiempo_id              Int
+  cliente_id             Int
+  producto_id            Int
+  id_contexto            Int
+  cantidad               Int
+  monto_total            Float
+  tiempo_entrega_minutos Int?
+  created_at             DateTime @default(now())
+
+  user      User         @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  uploadJob Upload_Job?  @relation(fields: [upload_job_id], references: [id], onDelete: SetNull)
+  tiempo    Dim_Tiempo   @relation(fields: [tiempo_id], references: [id])
+  cliente   Dim_Cliente  @relation(fields: [cliente_id], references: [id])
+  producto  Dim_Producto @relation(fields: [producto_id], references: [id])
+  contexto  Dim_Contexto @relation(fields: [id_contexto], references: [id_contexto])
+
+  @@index([user_id])
+  @@index([upload_job_id])
+  @@index([tiempo_id])
+  @@index([cliente_id])
+  @@index([producto_id])
+  @@index([id_contexto])
+}
